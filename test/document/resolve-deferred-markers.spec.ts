@@ -7,14 +7,18 @@ import { singleton } from '../../src/schema/singleton.js';
 
 const warnState = singleton('deferred-marker-warn-state', () => ({ warned: false }));
 
-const docWithComponent = (className: string, marker: unknown): OpenAPIObject => ({
-  openapi: '3.1.0',
-  info: { title: 't', version: '0' },
-  paths: {},
-  components: {
-    schemas: { [className]: { type: 'object', properties: { [ZOD_NEST_DTO_EXTENSION]: marker } } },
-  },
-});
+// Markers are swagger placeholders, not real `SchemaObject`s.
+const docWithComponent = (className: string, marker: unknown): OpenAPIObject =>
+  ({
+    openapi: '3.1.0',
+    info: { title: 't', version: '0' },
+    paths: {},
+    components: {
+      schemas: {
+        [className]: { type: 'object', properties: { [ZOD_NEST_DTO_EXTENSION]: marker } },
+      },
+    },
+  }) as unknown as OpenAPIObject;
 
 const markerOf = (doc: OpenAPIObject, className: string): unknown => {
   const schema = doc.components?.schemas?.[className];
