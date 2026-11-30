@@ -6,6 +6,8 @@ import { singleton } from './singleton.js';
 export const ANON_RESPONSE_PREFIX = '_AnonResponseSchema_';
 /** Synthetic-id prefix for an anonymous `@ZodBody` body. */
 export const ANON_BODY_PREFIX = '_AnonBodySchema_';
+/** Synthetic-id prefix for a meta-less DTO bound to `@Query()` / `@Param()` / `@Headers()`. */
+export const ANON_PARAM_DTO_PREFIX = '_AnonParamDto_';
 
 /**
  * One synthetic id per schema instance, cached so the same un-named schema

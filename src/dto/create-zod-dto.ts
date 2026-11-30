@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { ZodNestRegistry } from '../schema/registry.js';
 import type { CreateZodDtoOptions, Io, ZodDto } from './dto.types.js';
 
+import { ANON_PARAM_DTO_PREFIX, resolveAnonId } from '../schema/anon-id.js';
 import { ZOD_NEST_DTO_EXTENSION } from '../schema/constants.js';
 import { defaultRegistry, registerSchema } from '../schema/registry.js';
 import { singleton } from '../schema/singleton.js';
@@ -40,22 +41,36 @@ export const createZodDto = <TSchema extends z.ZodType>(
   const io: Io = 'input';
   let cachedId: string | undefined;
 
-  const ensureRegistered = (className: string): string => {
+  const resolveNamedId = (): string | undefined => {
     if (cachedId !== undefined) {
       return cachedId;
     }
-    // `registerSchema` resolves explicit id → `.meta({ id })`. When both miss,
-    // fall back to the DTO-specific className → anonymous-counter chain
-    // (with one-time minification warning).
-    const named = registerSchema(schema, registry, { id: options?.id, expose: options?.expose });
+    cachedId = registerSchema(schema, registry, { id: options?.id, expose: options?.expose });
+    return cachedId;
+  };
+
+  const ensureRegistered = (className: string): string => {
+    const named = resolveNamedId();
     if (named !== undefined) {
-      cachedId = named;
-      return cachedId;
+      return named;
     }
     cachedId = resolveFallbackId(className);
     registry.register(schema, cachedId, { expose: options?.expose });
     return cachedId;
   };
+
+  const registerAnonymous = (): string => {
+    const named = resolveNamedId();
+    if (named !== undefined) {
+      return named;
+    }
+    cachedId = resolveAnonId(schema, ANON_PARAM_DTO_PREFIX);
+    registry.register(schema, cachedId, { anonymous: true, expose: options?.expose });
+    return cachedId;
+  };
+
+  const resolveDeferredId = (className?: string): string =>
+    className === undefined ? registerAnonymous() : ensureRegistered(className);
 
   const ZodDtoBase = class {
     static readonly schema = schema;
@@ -79,6 +94,11 @@ export const createZodDto = <TSchema extends z.ZodType>(
     }
 
     static _OPENAPI_METADATA_FACTORY(): Record<string, unknown> {
+      // @nestjs/swagger >=12.1.3 only calls an owned factory, so `this` is the
+      // base, not the subclass; defer the class-name fallback to `applyZodNest`.
+      if (this === ZodDtoBase && resolveNamedId() === undefined) {
+        return { [ZOD_NEST_DTO_EXTENSION]: makeZodDtoMarker('', io, resolveDeferredId) };
+      }
       return { [ZOD_NEST_DTO_EXTENSION]: makeZodDtoMarker(ensureRegistered(this.name), io) };
     }
   };

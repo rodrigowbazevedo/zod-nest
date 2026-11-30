@@ -46,6 +46,8 @@ Resolution order, applied lazily on the first read of `Dto.id`:
 
 Step 5 is the minification trap — class names become single-character identifiers and collide. Set an explicit id either way for production builds. The warning fires at most once per process.
 
+Step 4 needs a subclass: `class UserDto extends createZodDto(schema) {}`. Using the bare `createZodDto(schema)` return value as a `@Body()` / response type resolves to the internal base name `ZodDtoBase`, and `applyZodNest` warns once. A meta-less DTO bound only to `@Query()` / `@Param()` / `@Headers()` gets an internal `_AnonParamDto_<n>` id — invisible in the document, since its fields are expanded into parameters.
+
 **When `options.id` and `schema.meta.id` both exist, `options.id` wins.** This is by design: a caller passing an explicit id is making a deliberate per-DTO override decision.
 
 ### Exposing a schema that no endpoint references

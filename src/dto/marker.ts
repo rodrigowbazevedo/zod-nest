@@ -18,14 +18,21 @@ export interface ZodDtoMarker {
   readonly __zodNestDto: true;
   readonly dtoId: string;
   readonly io: Io;
+  /** Set when swagger ran the factory on the shared base; `applyZodNest` resolves it. */
+  readonly resolveDtoId?: (className?: string) => string;
 }
 
-export const makeZodDtoMarker = (dtoId: string, io: Io): ZodDtoMarker => ({
+export const makeZodDtoMarker = (
+  dtoId: string,
+  io: Io,
+  resolveDtoId?: (className?: string) => string,
+): ZodDtoMarker => ({
   type: () => Object,
   required: false,
   __zodNestDto: true,
   dtoId,
   io,
+  ...(resolveDtoId === undefined ? {} : { resolveDtoId }),
 });
 
 export const isZodDtoMarker = (value: unknown): value is ZodDtoMarker => {
