@@ -18,6 +18,7 @@ import { applyItemSchema } from './item-schema.js';
 import { mergeSchemas } from './merge-schemas.js';
 import { resolveOpenApiVersion } from './openapi-version.js';
 import { applyRefTitles } from './ref-titles.js';
+import { resolveDeferredMarkers } from './resolve-deferred-markers.js';
 import { applyResponseSummary } from './response-summary.js';
 import { rewriteRefs } from './rewrite-refs.js';
 import { stripMarkers } from './strip-markers.js';
@@ -138,6 +139,7 @@ export const applyZodNest = (doc: OpenAPIObject, opts: ApplyZodNestOptions = {})
   const openApiVersion = resolveOpenApiVersion(doc);
   const emitThirtyTwo = openApiVersion.startsWith('3.2.');
 
+  resolveDeferredMarkers(doc);
   const collected = collectUsage(doc, registry);
   // Reachability-scoped exposure: `collectUsage` seeds what the document's
   // endpoints actually reference; `{ expose: true }` opt-ins are added on top.
