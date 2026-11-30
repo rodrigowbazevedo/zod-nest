@@ -1,3 +1,10 @@
+## [3.9.3](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.9.2...v3.9.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* resolve createZodDto fallback id when swagger calls the base factory ([#208](https://github.com/rodrigowbazevedo/zod-nest/issues/208)) ([f940dfe](https://github.com/rodrigowbazevedo/zod-nest/commit/f940dfee547b31f8dc63174978e8a6766214f4ba)), closes [#207](https://github.com/rodrigowbazevedo/zod-nest/issues/207) [#207](https://github.com/rodrigowbazevedo/zod-nest/issues/207)
+
 ## [3.9.2](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.9.1...v3.9.2) (2026-11-03)
 
 
