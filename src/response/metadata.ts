@@ -57,7 +57,7 @@ export interface ResponseVariant {
   dto: ZodDto | readonly ZodDto[];
   validationSchema: z.ZodType;
   description?: ZodResponseDescription;
-  passthroughOnError: boolean;
+  passthroughOnError?: boolean;
   /**
    * Raw `contentType` option from `@ZodResponse`, if set. `undefined` means
    * "resolve lazily" — `resolveContentType` falls back to a stream-typed

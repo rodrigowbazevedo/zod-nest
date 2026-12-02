@@ -24,11 +24,11 @@ Default is off on both sides. Disabling a side replaces its logger with a no-op 
 
 ## When does it fire?
 
-| Event                                                                                        | Severity | Logger context               |
-| -------------------------------------------------------------------------------------------- | -------- | ---------------------------- |
-| Input validation failure (request body / query / param)                                      | `error`  | `'ZodValidationPipe'`        |
-| Output validation failure on a **strict** variant (`passthroughOnError: false`, the default) | `error`  | `'ZodSerializerInterceptor'` |
-| Output validation failure on a **soft** variant (`passthroughOnError: true`)                 | `warn`   | `'ZodSerializerInterceptor'` |
+| Event                                                                                                     | Severity | Logger context               |
+| --------------------------------------------------------------------------------------------------------- | -------- | ---------------------------- |
+| Input validation failure (request body / query / param)                                                   | `error`  | `'ZodValidationPipe'`        |
+| Output validation failure on a **strict** variant (`passthroughOnError` resolved to `false`, the default) | `error`  | `'ZodSerializerInterceptor'` |
+| Output validation failure on a **soft** variant (`passthroughOnError: true`)                              | `warn`   | `'ZodSerializerInterceptor'` |
 
 The severity is decided by `zod-nest`, not by the logger adapter — your `LoggerService.error(...)` vs `LoggerService.warn(...)` is called accordingly.
 

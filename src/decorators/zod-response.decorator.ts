@@ -164,7 +164,7 @@ export const ZodResponse = (opts: ZodResponseOptions): MethodDecorator => {
       dto: built.dto,
       validationSchema: built.validationSchema,
       description: opts.description,
-      passthroughOnError: opts.passthroughOnError ?? false,
+      passthroughOnError: opts.passthroughOnError,
       contentType: opts.contentType,
       stream: opts.stream,
     };

@@ -321,6 +321,10 @@ Use cases:
 
 The transformed shape (e.g. `email.toLowerCase()` from a `transform`) is **not** applied in soft mode, because the validation that produced the transformed value failed. You get the original input verbatim.
 
+### App-wide default
+
+`ZodNestModule.forRoot({ passthroughOnError: true })` makes soft mode the default for every variant that doesn't set the option. An explicit `passthroughOnError: false` on a variant still opts it back into strict mode. See [`module-options.md`](module-options.md#passthroughonerror).
+
 ## Per-variant soft + strict mix
 
 `passthroughOnError` is per-variant, so you can mix strict and soft on the same handler:

@@ -76,6 +76,7 @@ export class ZodSerializerInterceptor implements NestInterceptor {
   private readonly createSerializationException: CreateSerializationException;
   private readonly streamMatcher: StreamContentTypeMatcher;
   private readonly parseMode: ParseMode;
+  private readonly passthroughOnError: boolean;
 
   constructor(
     private readonly reflector: Reflector,
@@ -88,6 +89,7 @@ export class ZodSerializerInterceptor implements NestInterceptor {
     // (`ZodSerializerInterceptor` used standalone, without `ZodNestModule`).
     this.streamMatcher = options?.streamMatcher ?? DEFAULT_STREAM_MATCHER;
     this.parseMode = options?.parseMode ?? DEFAULT_PARSE_MODE;
+    this.passthroughOnError = options?.passthroughOnError ?? false;
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -131,7 +133,7 @@ export class ZodSerializerInterceptor implements NestInterceptor {
     if (result.success) {
       return result.data;
     }
-    const isSoft = variant.passthroughOnError;
+    const isSoft = variant.passthroughOnError ?? this.passthroughOnError;
     this.logOutputFailure(result.error, value, {
       side: 'output',
       severity: isSoft ? 'warn' : 'error',
