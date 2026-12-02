@@ -26,7 +26,7 @@ const eventSchema = z
   .meta({ id: 'Event' });
 ```
 
-Note there's **no `createZodDto(eventSchema)`** — a discriminated union's `z.infer<>` is a TS union, which can't be a class base (`class … extends createZodDto(eventSchema)` fails with TS2509). Use the schema directly: a raw schema in `@ZodResponse` for responses (below), or `@ZodBody` + `ZodValidationPipe` for request bodies (see [intersection-with-union.md](./intersection-with-union.md)).
+Note there's **no `createZodDto(eventSchema)`** — a discriminated union's `z.infer<>` is a TS union, which can't be a class base (`class … extends createZodDto(eventSchema)` fails with TS2509). Use the schema directly: a raw schema in `@ZodResponse` for responses (below), or `@ZodBody(schema)` on the handler parameter for request bodies (see [intersection-with-union.md](./intersection-with-union.md)).
 
 ## OpenAPI emission
 

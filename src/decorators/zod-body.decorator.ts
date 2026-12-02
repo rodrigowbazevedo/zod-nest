@@ -1,9 +1,13 @@
+import { Body } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import { z } from 'zod';
 
 import type { ZodNestRegistry } from '../schema/registry.js';
+import type { ZodMethodOrParameterDecorator } from './internal/dual-decorator.js';
 
+import { boundZodValidationPipe } from '../pipes/internal/bound-pipe.js';
 import { defaultRegistry } from '../schema/registry.js';
+import { methodOrParameterDecorator } from './internal/dual-decorator.js';
 import { flattenObjectIntersection } from './internal/flatten-intersection.js';
 import { resolveSchemaRef } from './internal/zod-schema-ref.js';
 
@@ -32,35 +36,20 @@ export interface ZodBodyOptions {
 }
 
 /**
- * Method-level decorator that wires the OpenAPI `requestBody` for a handler
- * whose body schema doesn't fit a `createZodDto` class — typically a
- * `z.intersection` that contains a `z.union`, a `z.discriminatedUnion`, or
- * any schema whose `z.infer<>` is a TypeScript union (which TS refuses as a
- * class base with TS2509).
- *
- * Pair with `@Body(new ZodValidationPipe(schema))` at the parameter to keep
- * the handler arg precisely typed as `z.infer<typeof schema>`:
- *
- * ```ts
- * @Post()
- * @ZodBody(IntersectionWithUnion)
- * async post(
- *   @Body(new ZodValidationPipe(IntersectionWithUnion))
- *   body: z.infer<typeof IntersectionWithUnion>,
- * ) {}
- * ```
- *
- * The schema is registered in the registry when it has an id (via
- * `.meta({ id })` or `options.id`) so its body is emitted into
- * `components.schemas`. Anonymous schemas are inlined into the operation.
+ * Request body for schemas `createZodDto` can't wrap (unions → TS2509). On a parameter
+ * it binds, validates (DI pipe, module options) and documents; on a method it documents only.
  */
-export const ZodBody = (schema: z.ZodType, options?: ZodBodyOptions): MethodDecorator => {
+export const ZodBody = (
+  schema: z.ZodType,
+  options?: ZodBodyOptions,
+): ZodMethodOrParameterDecorator => {
   const apiBodySchema = resolveBodySchema(schema, options);
-  return ApiBody({
+  const documentBody = ApiBody({
     schema: apiBodySchema,
     ...(options?.description !== undefined ? { description: options.description } : {}),
     required: options?.required ?? true,
   });
+  return methodOrParameterDecorator('@ZodBody', documentBody, Body(boundZodValidationPipe(schema)));
 };
 
 // `deferAnonInline: true` always resolves to a `$ref` (named → its id,

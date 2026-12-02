@@ -11,14 +11,14 @@ Shapes that trigger this:
 - `z.union([A, B])` — same.
 - `A.and(z.union([…]))` — equivalent to the intersection-of-union form via Zod's `.and()`.
 
-The fix is to skip class wrapping entirely. Use the schema directly for validation, and use the new method-level decorators (`@ZodBody`, `@ZodQuery`, `@ZodHeaders`, `@ZodCookies`) to wire OpenAPI doc emission. The handler argument keeps its precise `z.infer<>` type — no class-base lie, no `never` collapse on discriminants.
+The fix is to skip class wrapping entirely. Put `@ZodBody(schema)` (or `@ZodQuery` / `@ZodHeaders` / `@ZodCookies`) on the handler **parameter**: one decorator binds the argument, validates it, and wires the OpenAPI docs. The handler argument keeps its precise `z.infer<>` type — no class-base lie, no `never` collapse on discriminants.
 
 ## Pattern
 
 ```ts
-import { Body, Controller, Post } from '@nestjs/common';
+import { Controller, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { ZodBody, ZodValidationPipe } from 'zod-nest';
+import { ZodBody } from 'zod-nest';
 
 const IntersectionWithUnion = z
   .intersection(
@@ -32,10 +32,8 @@ type IntersectionWithUnionType = z.infer<typeof IntersectionWithUnion>;
 @Controller()
 export class Controller {
   @Post()
-  @ZodBody(IntersectionWithUnion)
   async post(
-    @Body(new ZodValidationPipe(IntersectionWithUnion))
-    body: IntersectionWithUnionType,
+    @ZodBody(IntersectionWithUnion) body: IntersectionWithUnionType,
   ): Promise<IntersectionWithUnionType> {
     return body;
   }
@@ -45,15 +43,18 @@ export class Controller {
 What each piece does:
 
 - `.meta({ id: 'IntersectionWithUnion' })` — names the schema. `@ZodBody` registers it in the registry under that id so `applyZodNest`'s bulk-emit pass writes its JSON Schema body to `components.schemas.IntersectionWithUnion`.
-- `@ZodBody(schema)` — applies `@ApiBody({ schema: { $ref: '#/components/schemas/IntersectionWithUnion' } })` to the handler, so the OpenAPI doc references the schema correctly.
-- `@Body(new ZodValidationPipe(schema))` — validates the request body at runtime. The pipe accepts a bare `z.ZodType` (no class wrapping required).
+- `@ZodBody(schema)` on the parameter — binds `@Body()`, validates it through a `ZodValidationPipe` that Nest resolves via DI (so `ZodNestModule.forRoot` options — `createValidationException`, validation logs, `parseMode` — apply exactly as they do for `createZodDto` bodies, and the 400 matches), and applies `@ApiBody({ schema: { $ref: '#/components/schemas/IntersectionWithUnion' } })` to the handler.
 - `body: IntersectionWithUnionType` — TypeScript sees the precise inferred type. Use `z.infer<typeof Schema>` as the param annotation.
 
-The schema is named once (the `const` declaration), and referenced at the decorator, the pipe, and the type position. There's no class to extend — no TS2509.
+Validation doesn't depend on the global pipe: the parameter form validates even without `ZodNestModule`.
+
+### Method-level form (docs only)
+
+`@ZodBody(schema)` still works on the **method**, where it only wires the OpenAPI body. Validation is then yours — pair it with `@Body(new ZodValidationPipe(schema))`. Prefer the parameter form: the method form names the schema twice, and a missing pipe leaves a documented but unvalidated endpoint. A `new ZodValidationPipe(...)` instance is also built outside DI, so it ignores the module's `createValidationException` / logging options.
 
 ## Responses — pass the schema straight to `@ZodResponse`
 
-The request side needs `@ZodBody` + `ZodValidationPipe` because NestJS binds the body to a parameter. A **response** is output-only, so `@ZodResponse` accepts the bare schema directly — no DTO, no separate pipe:
+The request side needs `@ZodBody` on the parameter because NestJS binds the body to a parameter. A **response** is output-only, so `@ZodResponse` accepts the bare schema directly — no DTO, no separate pipe:
 
 ```ts
 const Event = z
@@ -87,7 +88,7 @@ async post(/* … */): /* … */ {}
 
 ## Query / Headers / Cookies — per-property expansion
 
-`@ZodQuery`, `@ZodHeaders`, and `@ZodCookies` work the same way but expand the schema's top-level properties into one OpenAPI parameter each. They require `z.object(...)` — non-object schemas (intersections, unions, primitives) can't be represented as a flat list of named parameters and will throw `ZodNestError` at decoration time.
+`@ZodQuery`, `@ZodHeaders`, and `@ZodCookies` work the same way — on a parameter they bind the whole query / headers / cookies object and validate it — but expand the schema's top-level properties into one OpenAPI parameter each. They require `z.object(...)` — non-object schemas (intersections, unions, primitives) can't be represented as a flat list of named parameters and will throw `ZodNestError` at decoration time.
 
 ```ts
 const TemplatesQuery = z
@@ -100,15 +101,13 @@ const TemplatesQuery = z
 @Controller('templates')
 export class TemplatesController {
   @Get()
-  @ZodQuery(TemplatesQuery)
-  list(
-    @Query(new ZodValidationPipe(TemplatesQuery))
-    q: z.infer<typeof TemplatesQuery>,
-  ): unknown {
+  list(@ZodQuery(TemplatesQuery) q: z.infer<typeof TemplatesQuery>): unknown {
     return q;
   }
 }
 ```
+
+`@ZodCookies` reads `request.cookies`, so register a cookie parser (`cookie-parser`, `@fastify/cookie`); without one it validates against `{}`.
 
 Optionality on each property maps to OpenAPI `required: false`. Named property schemas (each property with its own `.meta({ id })`) become `$ref`s in the parameter; anonymous property schemas inline.
 
@@ -126,9 +125,8 @@ const CreateTaxonomyTranslation = z.intersection(CandidateInputSchema, Reference
 @Controller('taxonomy-translations')
 export class TaxonomyTranslationController {
   @Post()
-  @ZodBody(CreateTaxonomyTranslation, { flatten: true })
   async create(
-    @Body(new ZodValidationPipe(CreateTaxonomyTranslation))
+    @ZodBody(CreateTaxonomyTranslation, { flatten: true })
     body: z.infer<typeof CreateTaxonomyTranslation>,
   ) {
     /* ... */
@@ -170,12 +168,12 @@ This is a Swagger-UI compatibility escape hatch, not a general recommendation. T
 
 ## When to use `createZodDto` vs. these decorators
 
-| Schema shape                             | Request body                                           | Response                         |
-| ---------------------------------------- | ------------------------------------------------------ | -------------------------------- |
-| `z.object({…})` (no inner unions)        | `createZodDto(schema)` — full class ergonomics         | `@ZodResponse({ type: Dto })`    |
-| `z.intersection(obj1, obj2)` (no unions) | `createZodDto(schema)` — collapses to a single object  | `@ZodResponse({ type: Dto })`    |
-| `z.intersection(obj, union)`             | `@ZodBody(schema)` + `ZodValidationPipe` + `z.infer<>` | `@ZodResponse({ type: schema })` |
-| `z.discriminatedUnion(...)`              | `@ZodBody(schema)` + `ZodValidationPipe` + `z.infer<>` | `@ZodResponse({ type: schema })` |
-| `z.union([...])`                         | `@ZodBody(schema)` + `ZodValidationPipe` + `z.infer<>` | `@ZodResponse({ type: schema })` |
+| Schema shape                             | Request body                                          | Response                         |
+| ---------------------------------------- | ----------------------------------------------------- | -------------------------------- |
+| `z.object({…})` (no inner unions)        | `createZodDto(schema)` — full class ergonomics        | `@ZodResponse({ type: Dto })`    |
+| `z.intersection(obj1, obj2)` (no unions) | `createZodDto(schema)` — collapses to a single object | `@ZodResponse({ type: Dto })`    |
+| `z.intersection(obj, union)`             | `@ZodBody(schema) body: z.infer<>` on the parameter   | `@ZodResponse({ type: schema })` |
+| `z.discriminatedUnion(...)`              | `@ZodBody(schema) body: z.infer<>` on the parameter   | `@ZodResponse({ type: schema })` |
+| `z.union([...])`                         | `@ZodBody(schema) body: z.infer<>` on the parameter   | `@ZodResponse({ type: schema })` |
 
 If you're unsure, try `createZodDto` first — when it fails with TS2509, fall back to the decorator pattern (`@ZodBody` for request bodies, a raw schema in `@ZodResponse` for responses).

@@ -1,11 +1,14 @@
-import { applyDecorators } from '@nestjs/common';
+import { applyDecorators, Query } from '@nestjs/common';
 import { ApiQuery } from '@nestjs/swagger';
 import { z } from 'zod';
 
 import type { ZodNestRegistry } from '../schema/registry.js';
+import type { ZodMethodOrParameterDecorator } from './internal/dual-decorator.js';
 
+import { boundZodValidationPipe } from '../pipes/internal/bound-pipe.js';
 import { ZodNestError } from '../schema/errors.js';
 import { defaultRegistry, registerSchema } from '../schema/registry.js';
+import { methodOrParameterDecorator } from './internal/dual-decorator.js';
 import { appendQueryMarker } from './internal/query-marker.js';
 import { expandObjectSchema, isZodObject, paramSchemaBody } from './internal/zod-param-expand.js';
 
@@ -33,24 +36,23 @@ export interface ZodQueryOptions {
 }
 
 /**
- * Method-level decorator describing a `@Query()` object schema as OpenAPI
- * query parameters.
- *
- * When the schema is named (`.meta({ id })` or the `id` option), the decorator
- * registers it and emits a single deferred marker, leaving the expand-vs-`$ref`
- * decision to `applyZodNest` — so an unset `ref` follows the global
- * `queryParamStyle` preference, `ref: true` collapses to one `$ref` query
- * parameter, and `ref: false` expands per property. This mirrors the
- * `@Query() dto` (`createZodDto`) path, which flows through the same marker.
- *
- * When the schema is anonymous, there is no component to reference, so the
- * decorator expands one `@ApiQuery` per property immediately (and rejects
- * `ref: true`).
- *
- * The user remains responsible for binding the actual query values to the
- * handler, typically via `@Query(new ZodValidationPipe(schema)) q: z.infer<typeof schema>`.
+ * `z.object` query schema as OpenAPI params; named schemas defer expand-vs-`$ref` to
+ * `applyZodNest`. On a handler parameter it also binds and validates `@Query()`.
  */
-export const ZodQuery = (schema: z.ZodType, options?: ZodQueryOptions): MethodDecorator => {
+export const ZodQuery = (
+  schema: z.ZodType,
+  options?: ZodQueryOptions,
+): ZodMethodOrParameterDecorator =>
+  methodOrParameterDecorator(
+    '@ZodQuery',
+    documentQuery(schema, options),
+    Query(boundZodValidationPipe(schema)),
+  );
+
+const documentQuery = (
+  schema: z.ZodType,
+  options: ZodQueryOptions | undefined,
+): MethodDecorator => {
   if (!isZodObject(schema)) {
     throw new ZodNestError(
       `@ZodQuery requires a \`z.object({...})\` schema (got \`${schema._zod.def.type}\`). ` +
