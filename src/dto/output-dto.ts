@@ -16,14 +16,8 @@ const outputCache = singleton(
 );
 
 /**
- * `.Output` is always a distinct sibling class — it carries `io: 'output'` so
- * `applyZodNest` can run the output-side emission and apply the
- * suffix truth table (`Foo` alone vs `Foo` + `FooOutput`) based on actual JSON
- * Schema equality at doc-build time. The earlier "return self when io-identical"
- * optimization was dropped because `z.object()` already diverges at the JSON
- * Schema level (input is permissive, output sets `additionalProperties: false`),
- * which would have made the sibling reused only for non-object roots — not
- * worth the implementation complexity.
+ * `.Output` is always a distinct sibling class carrying `io: 'output'`, so
+ * `applyZodNest` decides `Foo` vs `Foo` + `FooOutput` from the emitted bodies.
  */
 const buildSiblingClass = <TSchema extends z.ZodType>(
   parent: ZodDto<TSchema>,

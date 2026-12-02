@@ -84,6 +84,12 @@ export interface ApplyZodNestOptions {
    * inert. Set `false` to emit bare `$ref`s.
    */
   refTitles?: boolean;
+  /**
+   * Keep the `<id>Output` split for components whose only input/output
+   * difference is the `additionalProperties: false` Zod adds to non-strict
+   * objects in output mode (default `false`: they collapse to the input body).
+   */
+  strictOutputObjects?: boolean;
 }
 
 /**
@@ -156,6 +162,7 @@ export const applyZodNest = (doc: OpenAPIObject, opts: ApplyZodNestOptions = {})
     outputSchemas,
     collected: extended,
     collisions: registry.getCollisions(),
+    strictOutputObjects: opts.strictOutputObjects,
   });
   expandParamMarkers({
     doc,

@@ -436,7 +436,7 @@ describe('mergeSchemas — edge cases', () => {
 describe('mergeSchemas — nested refs to divergent ids', () => {
   const refTo = (id: string): { $ref: string } => ({ $ref: `#/components/schemas/${id}` });
   const accountInput = { type: 'object', properties: { id: { type: 'number' } } };
-  const accountOutput = { ...accountInput, additionalProperties: false };
+  const accountOutput = { ...accountInput, required: ['id'] };
   const wrapperOf = (dep: string): Record<string, unknown> => ({
     type: 'object',
     properties: { account: refTo(dep) },
@@ -642,5 +642,147 @@ describe('mergeSchemas — nested refs to divergent ids', () => {
     });
 
     expect(assignmentOutput).toEqual(wrapperOf('Account'));
+  });
+});
+
+describe('mergeSchemas — additionalProperties-only divergence (#216)', () => {
+  const refTo = (id: string): { $ref: string } => ({ $ref: `#/components/schemas/${id}` });
+  const userInput = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] };
+  const userOutput = { ...userInput, additionalProperties: false };
+  const parentInput = { type: 'object', properties: { user: refTo('User') } };
+  const parentOutput = { ...parentInput, additionalProperties: false };
+  const both = new Set(['User', 'Parent']);
+
+  const merge = (strictOutputObjects?: boolean) => {
+    const doc = emptyDoc();
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['User', userInput],
+        ['Parent', parentInput],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['User', userOutput],
+        ['Parent', parentOutput],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+      strictOutputObjects,
+    });
+    return { schemas: schemasOf(doc), result };
+  };
+
+  it('collapses to the input body when the only difference is additionalProperties: false', () => {
+    const { schemas, result } = merge();
+
+    expect(schemas.User).toEqual(userInput);
+    expect(schemas.UserOutput).toBeUndefined();
+    expect(result.divergentOutputIds.size).toBe(0);
+  });
+
+  it('does not cascade an Output copy up to the parents of such a leaf', () => {
+    const { schemas } = merge();
+
+    expect(schemas.Parent).toEqual(parentInput);
+    expect(schemas.ParentOutput).toBeUndefined();
+  });
+
+  it('ignores additionalProperties: false on nested inline objects', () => {
+    const doc = emptyDoc();
+    const inline = (closed: boolean): Record<string, unknown> => ({
+      type: 'object',
+      properties: {
+        meta: {
+          type: 'object',
+          properties: { tag: { type: 'string' } },
+          ...(closed ? { additionalProperties: false } : {}),
+        },
+        list: {
+          type: 'array',
+          items: { type: 'object', ...(closed ? { additionalProperties: false } : {}) },
+        },
+      },
+    });
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map([['Inline', inline(false)]]),
+      outputSchemas: new Map([['Inline', inline(true)]]),
+      collected: usage({
+        inputExposedIds: new Set(['Inline']),
+        outputExposedIds: new Set(['Inline']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(result.divergentOutputIds.size).toBe(0);
+    expect(schemasOf(doc).Inline).toEqual(inline(false));
+  });
+
+  it('still splits a real divergence and cascades it to parents', () => {
+    const doc = emptyDoc();
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['User', { ...userInput, required: [] }],
+        ['Parent', parentInput],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['User', userOutput],
+        ['Parent', parentOutput],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect([...result.divergentOutputIds].sort()).toEqual(['Parent', 'User']);
+    expect(schemasOf(doc).UserOutput).toEqual(userOutput);
+    expect(schemasOf(doc).ParentOutput).toEqual({
+      ...parentOutput,
+      properties: { user: refTo('UserOutput') },
+    });
+  });
+
+  it('keeps a property literally named additionalProperties', () => {
+    const doc = emptyDoc();
+    const body = (closed: boolean): Record<string, unknown> => ({
+      type: 'object',
+      properties: { additionalProperties: { type: 'boolean' } },
+      ...(closed ? { additionalProperties: false } : {}),
+    });
+    const outputWithFalseProperty = {
+      type: 'object',
+      properties: { additionalProperties: false },
+      additionalProperties: false,
+    };
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['Flags', body(false)],
+        ['Odd', { type: 'object', properties: { additionalProperties: true } }],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['Flags', body(true)],
+        ['Odd', outputWithFalseProperty],
+      ]),
+      collected: usage({
+        inputExposedIds: new Set(['Flags', 'Odd']),
+        outputExposedIds: new Set(['Flags', 'Odd']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Flags).toEqual(body(false));
+    expect([...result.divergentOutputIds]).toEqual(['Odd']);
+  });
+
+  it('restores the split with strictOutputObjects: true', () => {
+    const { schemas, result } = merge(true);
+
+    expect([...result.divergentOutputIds].sort()).toEqual(['Parent', 'User']);
+    expect(schemas.UserOutput).toEqual(userOutput);
+    expect(schemas.ParentOutput).toEqual({
+      ...parentOutput,
+      properties: { user: refTo('UserOutput') },
+    });
   });
 });

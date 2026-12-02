@@ -122,14 +122,17 @@ You rarely need `.Output` directly — `@ZodResponse({ type: UserDto })` resolve
 
 `applyZodNest` compares the emitted input and output JSON Schemas for each DTO and decides whether to emit one or two `components.schemas` entries:
 
-| Schema shape                                                                   | OpenAPI emission                       |
-| ------------------------------------------------------------------------------ | -------------------------------------- |
-| `z.object({ id: z.string() })` (no I/O divergence)                             | `User` only                            |
-| `z.object({ email: z.email().transform((v) => v.toLowerCase()) })` (transform) | `User` (input) + `UserOutput` (output) |
-| `z.object({ x: z.string().optional().default('y') })` (default)                | `User` (input) + `UserOutput` (output) |
-| `z.object({ /* identical input + output */ }).meta({ id })`                    | `User` only                            |
+| Schema shape                                                                           | OpenAPI emission                       |
+| -------------------------------------------------------------------------------------- | -------------------------------------- |
+| `z.object({ id: z.string() })` (no I/O divergence)                                     | `User` only                            |
+| `z.object({ email: z.email().transform((v) => v.toLowerCase()) })` (transform)         | `User` (input) + `UserOutput` (output) |
+| `z.object({ x: z.string().optional().default('y') })` (default)                        | `User` (input) + `UserOutput` (output) |
+| `z.object({ /* identical input + output */ }).meta({ id })`                            | `User` only                            |
+| `z.object({ id: z.string() })` with `applyZodNest(doc, { strictOutputObjects: true })` | `User` (input) + `UserOutput` (output) |
 
 The split is **per byte-equality of the emitted body**, not per Zod type. `z.string().transform(x => x)` produces a schema whose input and output JSON Schemas are byte-equal — it does not split. Only divergent emissions split.
+
+One difference is ignored by default: Zod's output mode adds `additionalProperties: false` to every non-strict `z.object`. Extra keys are stripped from responses anyway, so both bodies describe the same payload and collapse to one component with the input body. Pass `strictOutputObjects: true` to `applyZodNest` to keep the split and document closed response objects.
 
 Response refs are rewritten to `<Id>Output` automatically when the split fires; request-body refs always point at `<Id>`.
 
