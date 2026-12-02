@@ -59,7 +59,7 @@ ZodNestModule.forRoot({
 
 The factory receives the full `ZodError` and the NestJS `ExecutionContext`, which lets you walk back to the request, the handler, or the class — useful for custom telemetry or correlation ids.
 
-**Strict mode only.** This factory is called when a `@ZodResponse({ passthroughOnError: false })` variant (the default) fails validation. Variants marked `passthroughOnError: true` never invoke this factory — the original value passes through with a `warn`-level log entry instead.
+**Strict mode only.** This factory is called when a strict variant fails validation (`passthroughOnError` resolved to `false`, the default — see [`passthroughOnError`](#passthroughonerror)). Soft variants never invoke this factory — the original value passes through with a `warn`-level log entry instead.
 
 ## `validationLogs`
 
@@ -228,6 +228,39 @@ ZodNestModule.forRoot({ parseMode: 'auto' }); // the default — nothing to conf
 
 `@ZodMultipartBody`, `@ZodUploadedFile` and `@ZodUploadedFiles` are param decorators with no access to module options, so they always use `'auto'`. See [the `zod/compile` recipe](recipes/zod-compile.md).
 
+## `passthroughOnError`
+
+```ts
+passthroughOnError?: boolean;
+```
+
+Default: `false`.
+
+The default for [`@ZodResponse({ passthroughOnError })`](responses.md#passthroughonerror) when a variant leaves it unset. It only replaces the built-in `false`: an explicit per-variant value always wins, in either direction.
+
+| Module  | Variant | Result |
+| ------- | ------- | ------ |
+| `false` | unset   | strict |
+| `true`  | unset   | soft   |
+| `true`  | `false` | strict |
+| `false` | `true`  | soft   |
+
+```ts
+ZodNestModule.forRoot({ passthroughOnError: true });
+
+class UsersController {
+  @Get()
+  @ZodResponse({ type: UserDto }) // soft — inherits the module default
+  list(): unknown {}
+
+  @Get(':id')
+  @ZodResponse({ type: UserDto, passthroughOnError: false }) // strict — explicit override
+  get(): unknown {}
+}
+```
+
+Output-only. `ZodValidationPipe` always rejects invalid input.
+
 ## `ZOD_NEST_OPTIONS` token
 
 ```ts
@@ -255,5 +288,6 @@ class MyPipe {
 | Redaction set    | `redactKeys`                   | none — module-scope only                               |
 | Truncation cap   | `maxLoggedValueBytes`          | none — module-scope only                               |
 | Parse mode       | `parseMode`                    | none — module-scope only                               |
+| Output soft mode | `passthroughOnError`           | `@ZodResponse({ passthroughOnError })`                 |
 
-Only the input exception has a per-pipe override; everything else is module-scope by design — logging, redaction, and truncation are cross-cutting concerns whose value comes from being consistent across the app.
+Only the input exception and output soft mode have a per-pipe / per-decorator override; everything else is module-scope by design — logging, redaction, and truncation are cross-cutting concerns whose value comes from being consistent across the app.

@@ -78,7 +78,7 @@ class ZodSerializationException extends InternalServerErrorException {
 }
 ```
 
-- **Thrown by**: `ZodSerializerInterceptor` in **strict mode** when response validation fails. Strict mode is the default — variants opt out with `@ZodResponse({ passthroughOnError: true })`.
+- **Thrown by**: `ZodSerializerInterceptor` in **strict mode** when response validation fails. Strict mode is the default — variants opt out with `@ZodResponse({ passthroughOnError: true })`, or the whole app with `ZodNestModule.forRoot({ passthroughOnError: true })`.
 - **HTTP status**: 500.
 - **Response body**:
 

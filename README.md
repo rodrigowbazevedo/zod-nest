@@ -351,6 +351,8 @@ proxied(): unknown {
 
 Use this sparingly — it bypasses the contract you declared. Logging at `warn` severity makes the deviation visible without breaking the request.
 
+To make soft mode the app-wide default, set `ZodNestModule.forRoot({ passthroughOnError: true })`. A variant's explicit `passthroughOnError: false` still wins. See [`docs/module-options.md`](docs/module-options.md#passthroughonerror).
+
 ### Array and tuple responses
 
 ```ts

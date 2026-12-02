@@ -66,6 +66,7 @@ export interface ZodNestModuleOptions {
    * fast path runs. Async schemas always fall back to `safeParseAsync`.
    */
   parseMode?: ParseMode;
+  passthroughOnError?: boolean;
 }
 
 /**
@@ -83,6 +84,7 @@ export interface NormalizedZodNestOptions {
   /** Built-in defaults ∪ `streamContentTypes`, used by the interceptor's stream check. */
   streamMatcher: StreamContentTypeMatcher;
   parseMode: ParseMode;
+  passthroughOnError: boolean;
 }
 
 export const DEFAULT_REDACT_KEYS: readonly string[] = [
@@ -140,5 +142,6 @@ export const normalizeZodNestOptions = (opts?: ZodNestModuleOptions): Normalized
     logOutputFailure: flags.output ? createValidationLogger(loggerOpts) : noopLogValidationFailure,
     streamMatcher,
     parseMode: opts?.parseMode ?? DEFAULT_PARSE_MODE,
+    passthroughOnError: opts?.passthroughOnError ?? false,
   };
 };

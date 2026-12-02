@@ -54,7 +54,7 @@ A maximally opaque response body — clients see a generic 500 with no hint abou
 
 ## When the factory does NOT run
 
-- **`@ZodResponse({ passthroughOnError: true })`** variants skip the factory entirely — soft mode is a separate code path. The output logger fires at `warn` severity instead of `error`. See [`docs/responses.md → passthroughOnError`](../responses.md#passthroughonerror).
+- **`@ZodResponse({ passthroughOnError: true })`** variants (or variants inheriting `ZodNestModule.forRoot({ passthroughOnError: true })`) skip the factory entirely — soft mode is a separate code path. The output logger fires at `warn` severity instead of `error`. See [`docs/responses.md → passthroughOnError`](../responses.md#passthroughonerror).
 - **No `@ZodResponse` metadata** on the handler — the interceptor is a no-op.
 - **No variant matches the response status** — the interceptor falls through without validating.
 

@@ -65,10 +65,10 @@ describe('@ZodResponse — stacking', () => {
     expect(variant?.validationSchema.safeParse([{ id: 'a' }]).success).toBe(false);
   });
 
-  it('defaults passthroughOnError to false when not specified', () => {
+  it('leaves passthroughOnError undefined when not specified so the module default applies', () => {
     const variants = getResponseVariants(Controller.prototype.getUser) ?? [];
     for (const variant of variants) {
-      expect(variant.passthroughOnError).toBe(false);
+      expect(variant.passthroughOnError).toBeUndefined();
     }
   });
 

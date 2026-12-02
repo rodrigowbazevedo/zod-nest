@@ -199,6 +199,14 @@ describe('normalizeZodNestOptions', () => {
     expect(normalizeZodNestOptions().parseMode).toBe('auto');
   });
 
+  it('defaults passthroughOnError to false', () => {
+    expect(normalizeZodNestOptions().passthroughOnError).toBe(false);
+  });
+
+  it('passes an explicit passthroughOnError through', () => {
+    expect(normalizeZodNestOptions({ passthroughOnError: true }).passthroughOnError).toBe(true);
+  });
+
   it('passes each explicit parseMode through', () => {
     const modes = ['auto', 'sync-first', 'async'] as const satisfies readonly ParseMode[];
     for (const parseMode of modes) {
