@@ -5,12 +5,14 @@ import type { CollectedUsage } from './collect-usage.js';
 
 import { isZodDtoMarker } from '../dto/marker.js';
 import {
+  COMPONENTS_SCHEMAS_PREFIX,
   ZOD_NEST_DTO_EXTENSION,
   ZOD_NEST_ERROR_DUPLICATE_ID,
   ZOD_NEST_ERROR_EXTENSION,
 } from '../schema/constants.js';
 import { OUTPUT_SUFFIX } from './constants.js';
 import { ZodNestDocumentError } from './errors.js';
+import { walkRefs } from './walk-refs.js';
 
 export interface MergeSchemasParams {
   /** OpenAPI doc whose `components.schemas` will be mutated in place. */
@@ -38,6 +40,10 @@ export interface MergeSchemasResult {
  * - output-only          → `components.schemas[id] = outputSchemas[id]`
  * - both & byte-equal    → write either as `components.schemas[id]`
  * - both & differ        → input as `id`, output as `<id>Output`
+ * - both & equal, but the output body reaches a divergent id → split as above
+ *
+ * Every body written from the output side has its refs to divergent ids
+ * pointed at their `<id>Output` sibling.
  *
  * Rename pass: for every `className → dtoId` mapping from the markers, if
  * `className !== dtoId` and the `className` key still exists in
@@ -52,9 +58,9 @@ export const mergeSchemas = (params: MergeSchemasParams): MergeSchemasResult => 
   const { doc, inputSchemas, outputSchemas, collected, collisions } = params;
   const schemas = ensureComponentsSchemas(doc);
   const renames = new Map<string, string>();
-  const divergentOutputIds = new Set<string>();
 
   const exposedIds = new Set([...collected.inputExposedIds, ...collected.outputExposedIds]);
+  const divergentOutputIds = computeDivergentOutputIds(collected, inputSchemas, outputSchemas);
   // Snapshot before any write, so a conflict can tell a body that was already
   // in the doc (Nest's native Standard Schema converter, a hand-authored
   // component, a pre-pass) from one zod-nest emitted earlier in this loop.
@@ -101,9 +107,83 @@ interface ApplyTruthTableParams {
   outputExposed: boolean;
   inputBody: unknown;
   outputBody: unknown;
-  divergentOutputIds: Set<string>;
+  divergentOutputIds: ReadonlySet<string>;
   foreignKeys: ReadonlySet<string>;
 }
+
+/**
+ * Both-exposed ids whose output lands at `<id>Output`. Seeded by differing
+ * bodies, then closed over output-side refs: an equal-bodied id that reaches
+ * a divergent one must split too, or its single copy would ref the input side.
+ */
+const computeDivergentOutputIds = (
+  collected: CollectedUsage,
+  inputSchemas: ReadonlyMap<string, unknown>,
+  outputSchemas: ReadonlyMap<string, unknown>,
+): Set<string> => {
+  const bothExposedIds = [...collected.inputExposedIds].filter((id) =>
+    collected.outputExposedIds.has(id),
+  );
+  const divergent = new Set(
+    bothExposedIds.filter((id) => !canonicalEqual(inputSchemas.get(id), outputSchemas.get(id))),
+  );
+  closeOverOutputRefs(divergent, bothExposedIds, outputSchemas);
+  return divergent;
+};
+
+const closeOverOutputRefs = (
+  divergent: Set<string>,
+  bothExposedIds: readonly string[],
+  outputSchemas: ReadonlyMap<string, unknown>,
+): void => {
+  const newlyDivergent = bothExposedIds.filter(
+    (id) => !divergent.has(id) && refsAnyOf(outputSchemas.get(id), divergent),
+  );
+  if (newlyDivergent.length === 0) {
+    return;
+  }
+  for (const id of newlyDivergent) {
+    divergent.add(id);
+  }
+  closeOverOutputRefs(divergent, bothExposedIds, outputSchemas);
+};
+
+const refTargetId = (ref: string): string | undefined => {
+  if (!ref.startsWith(COMPONENTS_SCHEMAS_PREFIX)) {
+    return undefined;
+  }
+  return ref.slice(COMPONENTS_SCHEMAS_PREFIX.length);
+};
+
+const refTargetIds = (body: unknown): string[] => {
+  const targets: string[] = [];
+  walkRefs(body, (ref) => {
+    const target = refTargetId(ref);
+    if (target !== undefined) {
+      targets.push(target);
+    }
+    return undefined;
+  });
+  return targets;
+};
+
+const refsAnyOf = (body: unknown, ids: ReadonlySet<string>): boolean =>
+  refTargetIds(body).some((target) => ids.has(target));
+
+const withOutputRefs = (body: unknown, divergentOutputIds: ReadonlySet<string>): unknown => {
+  if (body === undefined || !refsAnyOf(body, divergentOutputIds)) {
+    return body;
+  }
+  const rewritten = structuredClone(body);
+  walkRefs(rewritten, (ref) => {
+    const target = refTargetId(ref);
+    if (target === undefined || !divergentOutputIds.has(target)) {
+      return undefined;
+    }
+    return `${COMPONENTS_SCHEMAS_PREFIX}${target}${OUTPUT_SUFFIX}`;
+  });
+  return rewritten;
+};
 
 const applyTruthTable = (params: ApplyTruthTableParams): void => {
   const { schemas, id, inputExposed, outputExposed, inputBody, outputBody } = params;
@@ -113,17 +193,19 @@ const applyTruthTable = (params: ApplyTruthTableParams): void => {
     return;
   }
   if (!inputExposed && outputExposed) {
-    writeOrThrowAmbiguous(schemas, id, outputBody, foreignKeys);
-    return;
-  }
-  // Both exposed.
-  if (canonicalEqual(inputBody, outputBody)) {
-    writeOrThrowAmbiguous(schemas, id, inputBody, foreignKeys);
+    writeOrThrowAmbiguous(schemas, id, withOutputRefs(outputBody, divergentOutputIds), foreignKeys);
     return;
   }
   writeOrThrowAmbiguous(schemas, id, inputBody, foreignKeys);
-  writeOrThrowAmbiguous(schemas, `${id}${OUTPUT_SUFFIX}`, outputBody, foreignKeys);
-  divergentOutputIds.add(id);
+  if (!divergentOutputIds.has(id)) {
+    return;
+  }
+  writeOrThrowAmbiguous(
+    schemas,
+    `${id}${OUTPUT_SUFFIX}`,
+    withOutputRefs(outputBody, divergentOutputIds),
+    foreignKeys,
+  );
 };
 
 const collectForeignKeys = (schemas: Record<string, unknown>): ReadonlySet<string> => {

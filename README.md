@@ -188,7 +188,7 @@ Named query objects (both `@Query() dto` and `@ZodQuery`) collapse to a single `
 
 ### I/O suffix rules
 
-If a schema's input and output JSON Schemas are byte-equal (the common case), the OpenAPI doc emits a single `components.schemas[Id]`. If they differ (e.g. a `transform`, a `pipe`, an `.optional().default(x)` field), the doc emits two: `Id` for input, `IdOutput` for output. Response refs are rewritten to `IdOutput` automatically.
+If a schema's input and output JSON Schemas are byte-equal (the common case), the OpenAPI doc emits a single `components.schemas[Id]`. If they differ (e.g. a `transform`, a `pipe`, an `.optional().default(x)` field), the doc emits two: `Id` for input, `IdOutput` for output. Response refs are rewritten to `IdOutput` automatically, and a schema that embeds a diverging one gets its own `Output` copy so responses never reach the input side.
 
 You don't pick the behaviour with a flag — `applyZodNest` compares the emitted bodies and decides per DTO.
 

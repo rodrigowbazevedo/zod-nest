@@ -432,3 +432,215 @@ describe('mergeSchemas — edge cases', () => {
     expect(result.divergentOutputIds.size).toBe(0);
   });
 });
+
+describe('mergeSchemas — nested refs to divergent ids', () => {
+  const refTo = (id: string): { $ref: string } => ({ $ref: `#/components/schemas/${id}` });
+  const accountInput = { type: 'object', properties: { id: { type: 'number' } } };
+  const accountOutput = { ...accountInput, additionalProperties: false };
+  const wrapperOf = (dep: string): Record<string, unknown> => ({
+    type: 'object',
+    properties: { account: refTo(dep) },
+    additionalProperties: false,
+  });
+
+  it('splits an equal-bodied parent that refs a divergent id and points its output copy at <dep>Output', () => {
+    const doc = emptyDoc();
+    const both = new Set(['Account', 'Assignment']);
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map([
+        ['Account', accountInput],
+        ['Assignment', wrapperOf('Account')],
+      ]),
+      outputSchemas: new Map([
+        ['Account', accountOutput],
+        ['Assignment', wrapperOf('Account')],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Assignment).toEqual(wrapperOf('Account'));
+    expect(schemasOf(doc).AssignmentOutput).toEqual(wrapperOf('AccountOutput'));
+    expect([...result.divergentOutputIds].sort()).toEqual(['Account', 'Assignment']);
+  });
+
+  it('propagates divergence through a multi-level chain', () => {
+    const doc = emptyDoc();
+    const both = new Set(['Account', 'Middle', 'Top']);
+    const middle = { type: 'object', properties: { inner: refTo('Account') } };
+    const top = { type: 'object', properties: { middle: refTo('Middle') } };
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['Account', accountInput],
+        ['Middle', middle],
+        ['Top', top],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['Account', accountOutput],
+        ['Middle', middle],
+        ['Top', top],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect([...result.divergentOutputIds].sort()).toEqual(['Account', 'Middle', 'Top']);
+    expect(schemasOf(doc).TopOutput).toEqual({
+      type: 'object',
+      properties: { middle: refTo('MiddleOutput') },
+    });
+    expect(schemasOf(doc).MiddleOutput).toEqual({
+      type: 'object',
+      properties: { inner: refTo('AccountOutput') },
+    });
+  });
+
+  it('rewrites a self-recursive parent so its output copy refs itself as <id>Output', () => {
+    const doc = emptyDoc();
+    const both = new Set(['Account', 'Node']);
+    const node = {
+      type: 'object',
+      properties: { account: refTo('Account'), children: { type: 'array', items: refTo('Node') } },
+    };
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['Account', accountInput],
+        ['Node', node],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['Account', accountOutput],
+        ['Node', node],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Node).toEqual(node);
+    expect(schemasOf(doc).NodeOutput).toEqual({
+      type: 'object',
+      properties: {
+        account: refTo('AccountOutput'),
+        children: { type: 'array', items: refTo('NodeOutput') },
+      },
+    });
+  });
+
+  it('keeps an equal-bodied recursive parent collapsed when nothing it reaches diverges', () => {
+    const doc = emptyDoc();
+    const node = {
+      type: 'object',
+      properties: { children: { type: 'array', items: refTo('Node') } },
+    };
+    const result = mergeSchemas({
+      doc,
+      inputSchemas: new Map([['Node', node]]),
+      outputSchemas: new Map([['Node', node]]),
+      collected: usage({
+        inputExposedIds: new Set(['Node']),
+        outputExposedIds: new Set(['Node']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).NodeOutput).toBeUndefined();
+    expect(result.divergentOutputIds.size).toBe(0);
+  });
+
+  it('points an output-only component at <dep>Output', () => {
+    const doc = emptyDoc();
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map([['Account', accountInput]]),
+      outputSchemas: new Map([
+        ['Account', accountOutput],
+        ['Envelope', wrapperOf('Account')],
+      ]),
+      collected: usage({
+        inputExposedIds: new Set(['Account']),
+        outputExposedIds: new Set(['Account', 'Envelope']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Envelope).toEqual(wrapperOf('AccountOutput'));
+  });
+
+  it('points a divergent <id>Output body at its divergent deps', () => {
+    const doc = emptyDoc();
+    const both = new Set(['Account', 'Profile']);
+    const profileInput = { type: 'object', properties: { account: refTo('Account') } };
+    const profileOutput = { ...profileInput, additionalProperties: false };
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map<string, unknown>([
+        ['Account', accountInput],
+        ['Profile', profileInput],
+      ]),
+      outputSchemas: new Map<string, unknown>([
+        ['Account', accountOutput],
+        ['Profile', profileOutput],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Profile).toEqual(profileInput);
+    expect(schemasOf(doc).ProfileOutput).toEqual({
+      type: 'object',
+      properties: { account: refTo('AccountOutput') },
+      additionalProperties: false,
+    });
+  });
+
+  it('leaves non-divergent and non-schema refs untouched in a rewritten output body', () => {
+    const doc = emptyDoc();
+    const external = { $ref: 'https://example.com/schemas/External.json' };
+    const envelope = {
+      type: 'object',
+      properties: { account: refTo('Account'), tag: refTo('Tag'), external },
+    };
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map([['Account', accountInput]]),
+      outputSchemas: new Map<string, unknown>([
+        ['Account', accountOutput],
+        ['Tag', { type: 'string' }],
+        ['Envelope', envelope],
+      ]),
+      collected: usage({
+        inputExposedIds: new Set(['Account']),
+        outputExposedIds: new Set(['Account', 'Tag', 'Envelope']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Envelope).toEqual({
+      type: 'object',
+      properties: { account: refTo('AccountOutput'), tag: refTo('Tag'), external },
+    });
+  });
+
+  it('does not mutate the emitted output bodies it rewrites', () => {
+    const doc = emptyDoc();
+    const both = new Set(['Account', 'Assignment']);
+    const assignmentOutput = wrapperOf('Account');
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map([
+        ['Account', accountInput],
+        ['Assignment', wrapperOf('Account')],
+      ]),
+      outputSchemas: new Map([
+        ['Account', accountOutput],
+        ['Assignment', assignmentOutput],
+      ]),
+      collected: usage({ inputExposedIds: both, outputExposedIds: both }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(assignmentOutput).toEqual(wrapperOf('Account'));
+  });
+});
