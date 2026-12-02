@@ -13,7 +13,7 @@ import { applyZodNest, createZodDto, ZodResponse } from '../../src';
 import { walkRefs } from '../../src/document/walk-refs.js';
 import { validateOpenApi } from './openapi-validator.js';
 
-const AccountSchema = z.object({ id: z.number() }).meta({ id: 'Nested_Account' });
+const AccountSchema = z.object({ id: z.number().default(0) }).meta({ id: 'Nested_Account' });
 const AssignmentSchema = z
   .strictObject({ id: z.number(), account: AccountSchema.optional() })
   .meta({ id: 'Nested_Assignment' });
@@ -83,5 +83,58 @@ describe('applyZodNest — nested refs to a divergent schema (#214)', () => {
 
   it('emits a valid OpenAPI document', () => {
     expect(() => validateOpenApi(doc)).not.toThrow();
+  });
+});
+
+const PlainUserSchema = z.object({ id: z.string() }).meta({ id: 'Plain_User' });
+const PlainTeamSchema = z
+  .object({ name: z.string(), members: z.array(PlainUserSchema) })
+  .meta({ id: 'Plain_Team' });
+class PlainTeamDto extends createZodDto(PlainTeamSchema) {}
+
+@Controller('plain')
+class PlainController {
+  @Post('team')
+  @ZodResponse({ type: PlainTeamDto })
+  createTeam(@Body() _body: PlainTeamDto): void {}
+
+  @Get('team')
+  @ZodResponse({ type: PlainTeamSchema })
+  team(): void {}
+}
+
+describe('applyZodNest — plain z.object trees (#216)', () => {
+  let app: INestApplication;
+  let swaggerDoc: () => OpenAPIObject;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [DiscoveryModule],
+      controllers: [PlainController],
+    }).compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    const config = new DocumentBuilder().setTitle('t').setVersion('v').setOpenAPIVersion('3.1.0');
+    swaggerDoc = () => SwaggerModule.createDocument(app, config.build());
+  });
+
+  afterAll(() => app.close());
+
+  const outputKeys = (doc: OpenAPIObject): string[] =>
+    Object.keys(doc.components?.schemas ?? {}).filter((key) => key.endsWith('Output'));
+
+  it('emits no Output copies when the only divergence is additionalProperties', () => {
+    const doc = applyZodNest(swaggerDoc());
+
+    expect(outputKeys(doc)).toEqual([]);
+    expect(refsWithin(doc.paths['/plain/team']?.get?.responses)).toEqual([ref('Plain_Team')]);
+    expect(() => validateOpenApi(doc)).not.toThrow();
+  });
+
+  it('keeps the split with strictOutputObjects: true', () => {
+    const doc = applyZodNest(swaggerDoc(), { strictOutputObjects: true });
+
+    expect(outputKeys(doc).sort()).toEqual(['Plain_TeamOutput', 'Plain_UserOutput']);
+    expect(refsWithin(doc.paths['/plain/team']?.get?.responses)).toEqual([ref('Plain_TeamOutput')]);
   });
 });

@@ -22,6 +22,7 @@ export interface MergeSchemasParams {
   collected: CollectedUsage;
   /** Result of `registry.getCollisions()` — ids registered with two or more Zod schemas. */
   collisions: ReadonlyMap<string, ReadonlySet<unknown>>;
+  strictOutputObjects?: boolean;
 }
 
 export interface MergeSchemasResult {
@@ -39,6 +40,7 @@ export interface MergeSchemasResult {
  * - input-only           → `components.schemas[id] = inputSchemas[id]`
  * - output-only          → `components.schemas[id] = outputSchemas[id]`
  * - both & byte-equal    → write either as `components.schemas[id]`
+ * - both & differ only by output-side `additionalProperties: false` → input as `id`
  * - both & differ        → input as `id`, output as `<id>Output`
  * - both & equal, but the output body reaches a divergent id → split as above
  *
@@ -55,12 +57,17 @@ export interface MergeSchemasResult {
  * so the broken contract is visible in Swagger UI.
  */
 export const mergeSchemas = (params: MergeSchemasParams): MergeSchemasResult => {
-  const { doc, inputSchemas, outputSchemas, collected, collisions } = params;
+  const { doc, inputSchemas, outputSchemas, collected, collisions, strictOutputObjects } = params;
   const schemas = ensureComponentsSchemas(doc);
   const renames = new Map<string, string>();
 
   const exposedIds = new Set([...collected.inputExposedIds, ...collected.outputExposedIds]);
-  const divergentOutputIds = computeDivergentOutputIds(collected, inputSchemas, outputSchemas);
+  const divergentOutputIds = computeDivergentOutputIds({
+    collected,
+    inputSchemas,
+    outputSchemas,
+    strictOutputObjects: strictOutputObjects ?? false,
+  });
   // Snapshot before any write, so a conflict can tell a body that was already
   // in the doc (Nest's native Standard Schema converter, a hand-authored
   // component, a pre-pass) from one zod-nest emitted earlier in this loop.
@@ -111,21 +118,26 @@ interface ApplyTruthTableParams {
   foreignKeys: ReadonlySet<string>;
 }
 
+interface ComputeDivergentOutputIdsParams {
+  collected: CollectedUsage;
+  inputSchemas: ReadonlyMap<string, unknown>;
+  outputSchemas: ReadonlyMap<string, unknown>;
+  strictOutputObjects: boolean;
+}
+
 /**
  * Both-exposed ids whose output lands at `<id>Output`. Seeded by differing
  * bodies, then closed over output-side refs: an equal-bodied id that reaches
  * a divergent one must split too, or its single copy would ref the input side.
  */
-const computeDivergentOutputIds = (
-  collected: CollectedUsage,
-  inputSchemas: ReadonlyMap<string, unknown>,
-  outputSchemas: ReadonlyMap<string, unknown>,
-): Set<string> => {
+const computeDivergentOutputIds = (params: ComputeDivergentOutputIdsParams): Set<string> => {
+  const { collected, inputSchemas, outputSchemas, strictOutputObjects } = params;
   const bothExposedIds = [...collected.inputExposedIds].filter((id) =>
     collected.outputExposedIds.has(id),
   );
+  const bodiesMatch = strictOutputObjects ? canonicalEqual : equalIgnoringClosedObjects;
   const divergent = new Set(
-    bothExposedIds.filter((id) => !canonicalEqual(inputSchemas.get(id), outputSchemas.get(id))),
+    bothExposedIds.filter((id) => !bodiesMatch(inputSchemas.get(id), outputSchemas.get(id))),
   );
   closeOverOutputRefs(divergent, bothExposedIds, outputSchemas);
   return divergent;
@@ -280,6 +292,53 @@ const canonicalEqual = (a: unknown, b: unknown): boolean => {
   }
   return stringify(a) === stringify(b);
 };
+
+// Zod's output mode closes every non-strict `z.object` with
+// `additionalProperties: false`; stripping makes both sides describe one payload.
+const equalIgnoringClosedObjects = (a: unknown, b: unknown): boolean =>
+  canonicalEqual(a, b) || canonicalEqual(withoutClosedObjects(a), withoutClosedObjects(b));
+
+const SCHEMA_MAP_KEYWORDS = new Set([
+  'properties',
+  'patternProperties',
+  'dependentSchemas',
+  '$defs',
+  'definitions',
+]);
+
+const DATA_KEYWORDS = new Set(['const', 'enum', 'default', 'examples', 'example']);
+
+const withoutClosedObjects = (schema: unknown): unknown => {
+  if (Array.isArray(schema)) {
+    return schema.map(withoutClosedObjects);
+  }
+  if (!isPlainObject(schema)) {
+    return schema;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [keyword, value] of Object.entries(schema)) {
+    if (keyword === 'additionalProperties' && value === false) {
+      continue;
+    }
+    result[keyword] = transformKeywordValue(keyword, value);
+  }
+  return result;
+};
+
+const transformKeywordValue = (keyword: string, value: unknown): unknown => {
+  if (DATA_KEYWORDS.has(keyword)) {
+    return value;
+  }
+  if (SCHEMA_MAP_KEYWORDS.has(keyword) && isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, subschema]) => [name, withoutClosedObjects(subschema)]),
+    );
+  }
+  return withoutClosedObjects(value);
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 const applyCollisionDecoration = (
   schemas: Record<string, unknown>,

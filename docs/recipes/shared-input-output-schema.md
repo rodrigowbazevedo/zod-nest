@@ -1,6 +1,6 @@
 # Recipe: Shared input/output schema via `.meta({ id })`
 
-When a schema's input and output JSON Schemas are byte-equal, `zod-nest` collapses them into a single `components.schemas[id]` entry. When they diverge (transform, default, pipe), the output side gets lifted to `<id>Output` and response refs are rewritten. The split is automatic — you don't pick it with a flag.
+When a schema's input and output JSON Schemas are byte-equal, `zod-nest` collapses them into a single `components.schemas[id]` entry. A difference that is only the `additionalProperties: false` Zod adds to non-strict objects in output mode doesn't count (see [`strictOutputObjects`](../swagger-integration.md)). When they diverge (transform, default, pipe), the output side gets lifted to `<id>Output` and response refs are rewritten. The split is automatic — you don't pick it with a flag.
 
 ## When they collapse
 
@@ -114,7 +114,7 @@ const raw = SwaggerModule.createDocument(
   app,
   new DocumentBuilder().setTitle('t').setVersion('1').build(),
 );
-const doc = applyZodNest(raw, { app });
+const doc = applyZodNest(raw);
 
 // Single entry — no divergence
 expect(doc.components?.schemas).toHaveProperty('User');
