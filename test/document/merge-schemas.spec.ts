@@ -595,6 +595,34 @@ describe('mergeSchemas — nested refs to divergent ids', () => {
     });
   });
 
+  it('leaves non-divergent and non-schema refs untouched in a rewritten output body', () => {
+    const doc = emptyDoc();
+    const external = { $ref: 'https://example.com/schemas/External.json' };
+    const envelope = {
+      type: 'object',
+      properties: { account: refTo('Account'), tag: refTo('Tag'), external },
+    };
+    mergeSchemas({
+      doc,
+      inputSchemas: new Map([['Account', accountInput]]),
+      outputSchemas: new Map<string, unknown>([
+        ['Account', accountOutput],
+        ['Tag', { type: 'string' }],
+        ['Envelope', envelope],
+      ]),
+      collected: usage({
+        inputExposedIds: new Set(['Account']),
+        outputExposedIds: new Set(['Account', 'Tag', 'Envelope']),
+      }),
+      collisions: NO_COLLISIONS,
+    });
+
+    expect(schemasOf(doc).Envelope).toEqual({
+      type: 'object',
+      properties: { account: refTo('AccountOutput'), tag: refTo('Tag'), external },
+    });
+  });
+
   it('does not mutate the emitted output bodies it rewrites', () => {
     const doc = emptyDoc();
     const both = new Set(['Account', 'Assignment']);
