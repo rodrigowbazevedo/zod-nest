@@ -1,3 +1,10 @@
+## [3.11.1](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.11.0...v3.11.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* point nested output refs at <id>Output siblings ([#214](https://github.com/rodrigowbazevedo/zod-nest/issues/214)) ([#215](https://github.com/rodrigowbazevedo/zod-nest/issues/215)) ([549c1fa](https://github.com/rodrigowbazevedo/zod-nest/commit/549c1fa2df1cb9bec99f2855bb143e87931fbd3e))
+
 # [3.11.0](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.10.0...v3.11.0) (2026-12-02)
 
 
