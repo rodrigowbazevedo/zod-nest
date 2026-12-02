@@ -1,3 +1,10 @@
+# [3.11.0](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.10.0...v3.11.0) (2026-12-02)
+
+
+### Features
+
+* add module-level passthroughOnError default ([#213](https://github.com/rodrigowbazevedo/zod-nest/issues/213)) ([aeb6e83](https://github.com/rodrigowbazevedo/zod-nest/commit/aeb6e83e19e1b0df58d842f8ff1bf95e1c4f024e)), closes [#212](https://github.com/rodrigowbazevedo/zod-nest/issues/212)
+
 # [3.10.0](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.9.3...v3.10.0) (2026-12-02)
 
 
