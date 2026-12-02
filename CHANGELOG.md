@@ -1,3 +1,10 @@
+## [3.11.2](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.11.1...v3.11.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* collapse components that differ only by additionalProperties ([#217](https://github.com/rodrigowbazevedo/zod-nest/issues/217)) ([7e0bae4](https://github.com/rodrigowbazevedo/zod-nest/commit/7e0bae40fa1d1074987608dad41dc9d98900b922)), closes [#215](https://github.com/rodrigowbazevedo/zod-nest/issues/215) [#216](https://github.com/rodrigowbazevedo/zod-nest/issues/216)
+
 ## [3.11.1](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.11.0...v3.11.1) (2026-12-02)
 
 
