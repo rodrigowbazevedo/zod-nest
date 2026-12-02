@@ -71,8 +71,10 @@ To flip a single endpoint, `@ZodQuery`'s `ref` option overrides both the global 
 
 ```ts
 @Get()
-@ZodQuery(TemplatesQuery, { ref: false }) // keep this one expanded under 3.2
-list(@Query(new ZodValidationPipe(TemplatesQuery)) q: z.infer<typeof TemplatesQuery>): unknown {
+list(
+  @ZodQuery(TemplatesQuery, { ref: false }) // keep this one expanded under 3.2
+  q: z.infer<typeof TemplatesQuery>,
+): unknown {
   return q;
 }
 ```

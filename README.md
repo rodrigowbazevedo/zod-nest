@@ -24,7 +24,7 @@ For the long-form motivation, see [`docs/why-this-exists.md`](docs/why-this-exis
 - **`createZodDto`** — class wrapper around a Zod schema with introspectable `schema`, `id`, `io`, and a sibling `Output` class when input/output diverge.
 - **`ZodValidationPipe`** — auto-detects DTO from handler-arg metatype, accepts an explicit DTO or raw Zod schema, customizable exception factory.
 - **`@ZodResponse`** — stackable per status code; each entry is a DTO **or a raw Zod schema** (single, array `[Entry]`, or tuple `[A, B, …]`, mixable). A raw schema is normalised to an output DTO internally, so a `z.discriminatedUnion` / `z.union` / `z.intersection` that can't be wrapped in `createZodDto` (TS2509) drops straight into a response. No internal `@HttpCode` — caller controls status.
-- **`@ZodBody` / `@ZodQuery` / `@ZodHeaders` / `@ZodCookies`** — method-level decorators that wire OpenAPI docs for schemas whose `z.infer<>` is a union (intersection-of-union, discriminated unions, etc.) — the ones that can't be wrapped in `createZodDto` because TS refuses unions as class bases (TS2509). Schema validation stays via `@Body(new ZodValidationPipe(schema))`; the type at the handler arg stays `z.infer<>`.
+- **`@ZodBody` / `@ZodQuery` / `@ZodHeaders` / `@ZodCookies`** — for schemas whose `z.infer<>` is a union (intersection-of-union, discriminated unions, etc.) — the ones that can't be wrapped in `createZodDto` because TS refuses unions as class bases (TS2509). On a handler parameter, one decorator binds, validates (with the module's options) and documents the argument; the type stays `z.infer<>`. On a method, they document only.
 - **`ZodSerializerInterceptor`** — response validation with a `passthroughOnError` escape hatch for untrusted upstream shapes.
 - **`applyZodNest`** — one call after `SwaggerModule.createDocument(...)` replaces the entire `cleanupOpenApiDoc` ritual.
 - **`ZodNestModule.forRoot`** — global pipe + interceptor + logging configuration in one place; optional (everything works standalone).
@@ -172,17 +172,15 @@ type IntersectionWithUnionType = z.infer<typeof IntersectionWithUnion>;
 @Controller()
 export class Controller {
   @Post()
-  @ZodBody(IntersectionWithUnion)
   async post(
-    @Body(new ZodValidationPipe(IntersectionWithUnion))
-    body: IntersectionWithUnionType,
+    @ZodBody(IntersectionWithUnion) body: IntersectionWithUnionType,
   ): Promise<IntersectionWithUnionType> {
     return body;
   }
 }
 ```
 
-The decorator set: `@ZodBody`, `@ZodQuery`, `@ZodHeaders`, `@ZodCookies`. All are method-level. They register the schema in the registry (so it lands in `components.schemas` when named) and apply the matching OpenAPI parameter metadata — `@ZodBody` writes the request body's `$ref`/inline schema; `@ZodQuery` / `@ZodHeaders` / `@ZodCookies` expand a `z.object` into one OpenAPI parameter per property. Validation stays manual via `@Body(new ZodValidationPipe(schema))` so the handler arg keeps its precise `z.infer<>` type.
+The decorator set: `@ZodBody`, `@ZodQuery`, `@ZodHeaders`, `@ZodCookies`. On a **parameter**, each one binds the argument (body / whole query / headers / cookies), validates it through a DI-resolved `ZodValidationPipe` — so `ZodNestModule.forRoot` options and the 400 shape match `createZodDto` arguments — and writes the OpenAPI metadata. On a **method**, they only write the OpenAPI metadata and validation is up to you (`@Body(new ZodValidationPipe(schema))`). `@ZodBody` writes the request body's `$ref`/inline schema; `@ZodQuery` / `@ZodHeaders` / `@ZodCookies` expand a `z.object` into one OpenAPI parameter per property.
 
 See [`docs/recipes/intersection-with-union.md`](docs/recipes/intersection-with-union.md) for the full pattern.
 

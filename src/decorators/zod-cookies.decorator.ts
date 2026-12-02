@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
+import type { ZodMethodOrParameterDecorator } from './internal/dual-decorator.js';
+
+import { boundZodValidationPipe } from '../pipes/internal/bound-pipe.js';
 import { type ZodNestRegistry } from '../schema/registry.js';
 import { API_PARAMETERS_KEY } from './internal/constants.js';
+import { methodOrParameterDecorator } from './internal/dual-decorator.js';
+import { RequestCookies } from './internal/request-param.js';
 import { expandObjectSchema, paramSchemaBody } from './internal/zod-param-expand.js';
 
 export interface ZodCookiesOptions {
@@ -19,13 +24,23 @@ interface CookieParameter {
 }
 
 /**
- * Method-level decorator that expands a `z.object` schema into one
- * cookie-parameter entry per property in the OpenAPI operation. There is no
- * `@ApiCookie` decorator in `@nestjs/swagger`, so we write directly to the
- * `swagger/apiParameters` metadata key the explorer reads — the same key
- * `@ApiQuery` / `@ApiParam` / `@ApiHeader` populate via their helper.
+ * One OpenAPI cookie parameter per `z.object` property; on a handler parameter it also
+ * binds and validates `request.cookies`. No `@ApiCookie` exists, so it writes swagger metadata directly.
  */
-export const ZodCookies = (schema: z.ZodType, options?: ZodCookiesOptions): MethodDecorator => {
+export const ZodCookies = (
+  schema: z.ZodType,
+  options?: ZodCookiesOptions,
+): ZodMethodOrParameterDecorator =>
+  methodOrParameterDecorator(
+    '@ZodCookies',
+    documentCookies(schema, options),
+    RequestCookies(boundZodValidationPipe(schema)),
+  );
+
+const documentCookies = (
+  schema: z.ZodType,
+  options: ZodCookiesOptions | undefined,
+): MethodDecorator => {
   const expanded = expandObjectSchema(schema, {
     id: options?.id,
     registry: options?.registry,

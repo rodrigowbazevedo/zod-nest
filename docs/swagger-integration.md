@@ -300,7 +300,7 @@ The error `details` carry `{ dtoId, in, io }` so the offending decorator is easy
 | `@ZodHeaders(schema, opts?)` | one header parameter per top-level property                 | must be `z.object` |
 | `@ZodCookies(schema, opts?)` | one cookie parameter per top-level property                 | must be `z.object` |
 
-All decorators are method-level (applied next to `@Get` / `@Post` / etc.). Validation stays a separate concern — pair with `@Body(new ZodValidationPipe(schema))` (or `@Query(...)`, etc.) at the parameter so the handler arg keeps a precise `z.infer<>` type.
+Apply them to the handler **parameter** — `create(@ZodBody(Schema) body: z.infer<typeof Schema>)` — and each one binds the argument, validates it through a DI-resolved `ZodValidationPipe` (module options apply, same 400 as `createZodDto` args), and writes the OpenAPI metadata. Applied to the **method** instead, they write the OpenAPI metadata only; pair with `@Body(new ZodValidationPipe(schema))` yourself. `@ZodCookies` on a parameter reads `request.cookies`, so it needs a cookie parser.
 
 Schema id resolution mirrors `createZodDto`: `options.id` overrides any `.meta({ id })` on the schema. When the schema has no id, the JSON Schema body is inlined directly into the operation (the schema is not added to `components.schemas` for reuse — that's the documented trade-off for anonymous use).
 
@@ -362,9 +362,9 @@ Since 3.2 expresses this natively, both `queryParamStyle` and `@ZodQuery`'s `ref
 
 ```ts
 @Get('activities')
-@ZodQuery(ActivityQuerySchema, { ref: false })   // keep this one expanded under 3.2
 getActivities(
-  @Query(new ZodValidationPipe(ActivityQuerySchema)) params: ActivityQuery,
+  @ZodQuery(ActivityQuerySchema, { ref: false })   // keep this one expanded under 3.2
+  params: ActivityQuery,
 ): void {}
 ```
 

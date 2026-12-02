@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
+import type { ZodMethodOrParameterDecorator } from './internal/dual-decorator.js';
+
+import { boundZodValidationPipe } from '../pipes/internal/bound-pipe.js';
 import { type ZodNestRegistry } from '../schema/registry.js';
 import { API_PARAMETERS_KEY } from './internal/constants.js';
+import { methodOrParameterDecorator } from './internal/dual-decorator.js';
+import { RequestHeaders } from './internal/request-param.js';
 import { expandObjectSchema, paramSchemaBody } from './internal/zod-param-expand.js';
 
 export interface ZodHeadersOptions {
@@ -19,17 +24,23 @@ interface HeaderParameter {
 }
 
 /**
- * Method-level decorator that expands a `z.object` schema into one
- * header-parameter entry per property. Required-ness derives from each
- * property's Zod optionality.
- *
- * Writes directly to the `swagger/apiParameters` metadata key the explorer
- * reads. We bypass `@ApiHeader` because it injects a default `type: 'string'`
- * onto the schema (`api-header.decorator.js`), which pollutes our `$ref`
- * objects and inline JSON Schemas. The raw-metadata path keeps our schema
- * bodies intact.
+ * One OpenAPI header parameter per `z.object` property; on a handler parameter it also
+ * binds and validates `request.headers`. Bypasses `@ApiHeader`, which forces `type: 'string'`.
  */
-export const ZodHeaders = (schema: z.ZodType, options?: ZodHeadersOptions): MethodDecorator => {
+export const ZodHeaders = (
+  schema: z.ZodType,
+  options?: ZodHeadersOptions,
+): ZodMethodOrParameterDecorator =>
+  methodOrParameterDecorator(
+    '@ZodHeaders',
+    documentHeaders(schema, options),
+    RequestHeaders(boundZodValidationPipe(schema)),
+  );
+
+const documentHeaders = (
+  schema: z.ZodType,
+  options: ZodHeadersOptions | undefined,
+): MethodDecorator => {
   const expanded = expandObjectSchema(schema, {
     id: options?.id,
     registry: options?.registry,
