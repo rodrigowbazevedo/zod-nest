@@ -1,3 +1,10 @@
+# [3.10.0](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.9.3...v3.10.0) (2026-12-02)
+
+
+### Features
+
+* bind and validate union bodies with parameter-level @ZodBody ([#211](https://github.com/rodrigowbazevedo/zod-nest/issues/211)) ([95440f3](https://github.com/rodrigowbazevedo/zod-nest/commit/95440f3b25c5dc2ddbb0ae3607adcb4de3ef21aa)), closes [#210](https://github.com/rodrigowbazevedo/zod-nest/issues/210)
+
 ## [3.9.3](https://github.com/rodrigowbazevedo/zod-nest/compare/v3.9.2...v3.9.3) (2026-11-30)
 
 
